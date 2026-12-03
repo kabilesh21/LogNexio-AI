@@ -16,6 +16,10 @@ class Settings:
     ENV: str = os.getenv("ENV", "development")
     DATABASE_URL: str = os.getenv("DATABASE_URL", "mysql+pymysql://root:@127.0.0.1:3306/lognexio")
     
+    # Email (Gmail SMTP) Settings
+    EMAIL_USER: str = os.getenv("EMAIL_USER", "")
+    EMAIL_APP_PASSWORD: str = os.getenv("EMAIL_APP_PASSWORD", "")
+    
     # Upload Settings
     UPLOAD_DIR_NAME: str = os.getenv("UPLOAD_DIR", "uploads")
     if os.getenv("VERCEL") or os.getenv("ENV") == "production":

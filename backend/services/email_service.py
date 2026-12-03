@@ -1,20 +1,38 @@
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+from config.config import settings
 from utils.logger import get_logger
 
 logger = get_logger("EmailService")
 
 SMTP_SERVER = "smtp.gmail.com"
 SMTP_PORT = 587
-SENDER_EMAIL = "postmanmail21@gmail.com"
-SENDER_PASSWORD = "wecw dxpw xsjo upgt"
+
+
+def _redact_secret(text: str, secret: str) -> str:
+    """Removes any occurrence of a secret from loggable strings."""
+    if not secret:
+        return text
+    sanitized = text.replace(secret, "[REDACTED]")
+    compact = secret.replace(" ", "")
+    if compact:
+        sanitized = sanitized.replace(compact, "[REDACTED]")
+    return sanitized
+
 
 def send_reset_otp_email(to_email: str, otp: str) -> bool:
     """
     Sends a 6-digit OTP code to the user's email address for password resets
-    using Gmail SMTP and Google App Password.
+    using Gmail SMTP and Google App Password loaded from environment variables.
     """
+    sender_email = settings.EMAIL_USER.strip()
+    sender_password = settings.EMAIL_APP_PASSWORD.strip()
+
+    if not sender_email or not sender_password:
+        logger.error("Email credentials (EMAIL_USER / EMAIL_APP_PASSWORD) are not configured.")
+        return False
+
     logger.info(f"Preparing to send password reset OTP to: {to_email}")
     
     # HTML Email Template styled in LogNexio's brown/beige project theme
@@ -108,7 +126,7 @@ def send_reset_otp_email(to_email: str, otp: str) -> bool:
 
     msg = MIMEMultipart("alternative")
     msg["Subject"] = "LogNexio AI - Password Reset Code"
-    msg["From"] = f"LogNexio Support <{SENDER_EMAIL}>"
+    msg["From"] = f"LogNexio Support <{sender_email}>"
     msg["To"] = to_email
 
     msg.attach(MIMEText(f"Your password reset verification code is: {otp}. It is valid for 15 minutes.", "plain"))
@@ -118,11 +136,12 @@ def send_reset_otp_email(to_email: str, otp: str) -> bool:
         # Establish SMTP connection
         server = smtplib.SMTP(SMTP_SERVER, SMTP_PORT)
         server.starttls()
-        server.login(SENDER_EMAIL, SENDER_PASSWORD)
-        server.sendmail(SENDER_EMAIL, to_email, msg.as_string())
+        server.login(sender_email, sender_password)
+        server.sendmail(sender_email, to_email, msg.as_string())
         server.quit()
         logger.info(f"Password reset email sent successfully to {to_email}")
         return True
     except Exception as e:
-        logger.error(f"Failed to send email to {to_email}: {e}")
+        safe_error = _redact_secret(str(e), sender_password)
+        logger.error(f"Failed to send email to {to_email}: {safe_error}")
         return False
