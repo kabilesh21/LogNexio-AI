@@ -78,6 +78,15 @@ def register_user(payload: UserRegisterRequest):
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Username is already taken."
             )
+
+        # Check if email already exists
+        if payload.email:
+            existing_email = db.query(DBUser).filter(DBUser.email == payload.email).first()
+            if existing_email:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="An account with this email address already exists."
+                )
             
         # Create and save new user
         password_hash = hash_password(payload.password)
@@ -272,18 +281,20 @@ def reset_password(payload: ResetPasswordRequest):
                 detail="Invalid verification code."
             )
             
-        # Find user and update password
+        # Find existing user(s) by email or username and update password in place
         from sqlalchemy import or_
-        user = db.query(DBUser).filter(
+        users = db.query(DBUser).filter(
             or_(DBUser.email == payload.email, DBUser.username == payload.email)
-        ).first()
-        if not user:
+        ).all()
+        if not users:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="User account not found."
             )
-            
-        user.password_hash = hash_password(payload.new_password)
+
+        new_hash = hash_password(payload.new_password)
+        for user in users:
+            user.password_hash = new_hash
         db.delete(reset_record)
         db.commit()
         
