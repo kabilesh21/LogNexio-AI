@@ -265,10 +265,8 @@ def reset_password(payload: ResetPasswordRequest):
                 detail="No reset code found or it has already expired."
             )
             
-        # Verify expiration
+        # Verify expiration (retain record in DB for audit/history)
         if datetime.datetime.utcnow() > reset_record.expires_at:
-            db.delete(reset_record)
-            db.commit()
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Verification code has expired. Please request a new one."
@@ -295,7 +293,8 @@ def reset_password(payload: ResetPasswordRequest):
         new_hash = hash_password(payload.new_password)
         for user in users:
             user.password_hash = new_hash
-        db.delete(reset_record)
+        # Invalidate OTP so it cannot be reused while retaining the reset record in DB
+        reset_record.expires_at = datetime.datetime.utcnow() - datetime.timedelta(seconds=1)
         db.commit()
         
         logger.info(f"Password reset successfully for email: {payload.email}")
