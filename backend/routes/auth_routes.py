@@ -88,9 +88,11 @@ def register_user(payload: UserRegisterRequest):
                     detail="An account with this email address already exists."
                 )
             
-        # Create and save new user
+        # Create and save new user with sequential user_id starting from 1, 2, 3...
         password_hash = hash_password(payload.password)
-        user_id = str(uuid.uuid4())
+        existing_ids = db.query(DBUser.user_id).all()
+        numeric_ids = [int(row[0]) for row in existing_ids if row[0] and str(row[0]).isdigit()]
+        user_id = str(max(numeric_ids, default=0) + 1)
         
         new_user = DBUser(
             user_id=user_id,
