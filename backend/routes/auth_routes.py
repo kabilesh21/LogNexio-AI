@@ -5,7 +5,7 @@ import datetime
 from fastapi import APIRouter, status, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
-from config.db import SessionLocal, DBUser, DBPasswordReset
+from config.db import SessionLocal, DBUser, DBPasswordReset, ist_now
 from services.email_service import send_reset_otp_email
 from utils.logger import get_logger
 
@@ -99,7 +99,7 @@ def register_user(payload: UserRegisterRequest):
             username=payload.username,
             password_hash=password_hash,
             email=payload.email,
-            created_at=datetime.datetime.utcnow()
+            created_at=ist_now()
         )
         
         db.add(new_user)
@@ -208,20 +208,21 @@ def forgot_password(payload: ForgotPasswordRequest):
             
         # Generate 6-digit numeric OTP
         otp = f"{secrets.randbelow(1000000):06d}"
-        expires_at = datetime.datetime.utcnow() + datetime.timedelta(minutes=15)
+        now_ist = ist_now()
+        expires_at = now_ist + datetime.timedelta(minutes=15)
         
         # Check if a reset code already exists for this email
         reset_record = db.query(DBPasswordReset).filter(DBPasswordReset.email == payload.email).first()
         if reset_record:
             reset_record.otp = otp
             reset_record.expires_at = expires_at
-            reset_record.created_at = datetime.datetime.utcnow()
+            reset_record.created_at = now_ist
         else:
             reset_record = DBPasswordReset(
                 email=payload.email,
                 otp=otp,
                 expires_at=expires_at,
-                created_at=datetime.datetime.utcnow()
+                created_at=now_ist
             )
             db.add(reset_record)
             
@@ -268,7 +269,7 @@ def reset_password(payload: ResetPasswordRequest):
             )
             
         # Verify expiration (retain record in DB for audit/history)
-        if datetime.datetime.utcnow() > reset_record.expires_at:
+        if ist_now() > reset_record.expires_at:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Verification code has expired. Please request a new one."
@@ -296,7 +297,7 @@ def reset_password(payload: ResetPasswordRequest):
         for user in users:
             user.password_hash = new_hash
         # Invalidate OTP so it cannot be reused while retaining the reset record in DB
-        reset_record.expires_at = datetime.datetime.utcnow() - datetime.timedelta(seconds=1)
+        reset_record.expires_at = ist_now() - datetime.timedelta(seconds=1)
         db.commit()
         
         logger.info(f"Password reset successfully for email: {payload.email}")
